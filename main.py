@@ -69,59 +69,33 @@ def M(B,w):
   m=G(B,w);bt=m[0][0] if m else None
  return bt
 def Y(p):return ''.join(chr(97+(2*(s%4)+1 if(s//4)%2==0 else 2*(s%4)))+str(8-s//4)for s in p)
-def H(u,b=None):
+def H(u,b):
  try:
-  r=u if b is None else q.Request(u,data=j.dumps(b).encode(),headers={'Content-Type':'application/json'})
-  with q.urlopen(r,timeout=5)as x:y=x.read().decode()
+  r=q.Request(u,data=j.dumps(b).encode(),headers={'Content-Type':'application/json'})
+  with q.urlopen(r,timeout=5)as x:return j.loads(x.read().decode())
  except Exception:return None
- try:return j.loads(y)
- except Exception:return y if y.strip()else None
-C={'r':0,'R':1,'b':0,'B':1,'w':2,'W':3}
-def D(v):
- if isinstance(v,dict):
-  for k in('board',):
-   if k in v:return D(v[k])
-  return None,None
- if isinstance(v,list)and isinstance(v[0],(list,str)):
-  B=[0,0,0,0]
-  for r in range(8):
-   for c in range(8):
-    if(r+c)%2 and v[r][c]in C:B[C[v[r][c]]]|=1<<(r*4+((c-1)//2 if r%2==0 else c//2))
-  return tuple(B),None
- return None,None
-W={'red':0,'r':0,'black':0,'b':0,'dark':0,'white':1,'w':1,'light':1}
+def D(p):
+ B=[0,0,0,0];a=(p or'').split()
+ if len(a)<2 or len(a[0])<32:return None,0
+ for i,c in enumerate(a[0]):
+  if c!='.':B[2*(c in'bB')+(c<'a')]|=1<<28-i//4*4+i%4
+ return tuple(B),1 if a[1]=='b'else 0
 def RN(u):
- B=None;k=0;g=None;po=None;u=u.rstrip('/')
- while True:
-  s=None
-  for u2 in((g,)if g else(u,u+'/state',u+'/game')):
-   s=H(u2)
-   if s is not None:g=u2;break
-  if s is None:return
-  b,w=D(s) if isinstance(s,(dict,list))else(None,None)
-  if isinstance(b,tuple):B=b
-  ov=False
-  if isinstance(s,dict):
-   for kk in('turn','side','to_move','color'):
-    v=s.get(kk)
-    if isinstance(v,str)and v.lower()in W:w=W[v.lower()];break
-   ov=any(s.get(kk)is True for kk in('done','over','game_over'))or s.get('status')in('done','finished','over','win','loss','draw','resigned','ended')or s.get('winner')is not None
-  if ov:
-   k+=1
-   if k>=3:return
-   t.sleep(.3);continue
-  k=0
+ u=u.rstrip('/');f=0
+ while 1:
+  s=H(u+'/game',{})
+  if not isinstance(s,dict):t.sleep(.3);continue
+  if s.get('status')=='done':return
+  if s.get('status')!='your_move':f=0;t.sleep(.2);continue
+  B,w=D(s.get('position',''))
   if B is None:t.sleep(.3);continue
-  if w is None:w=0
   mv=M(B,w)
-  if mv is None:t.sleep(.3);continue
-  r=None
-  for u2 in([po or u,u+'/move']):
-   r=H(u2,{'move':Y(mv)})
-   if r is not None:po=u2;break
-  if r is not None:
-   b2=D(r)[0]if isinstance(r,(dict,list))else None
-   if isinstance(b2,tuple):B=b2
-  else:t.sleep(.2)
+  if mv is None:H(u+'/resign',{'game':s.get('game')});continue
+  m=Y(mv);L=s.get('legal_moves')
+  if L and m not in L:m=L[0]
+  if H(u+'/move',{'game':s.get('game'),'move':m})is None:
+   f+=1
+   if f>2:H(u+'/resign',{'game':s.get('game')});f=0
+  else:f=0
 u=os.environ.get('MAKEFUN_ENV_URL','')
 if u:RN(u)
